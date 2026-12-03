@@ -5,7 +5,7 @@ Usage: python regenerate_tables_from_archive.py   (writes ./regenerated/*.csv an
 import math, numpy as np, pandas as pd
 from pathlib import Path
 H = Path(__file__).parent; OUT = H / "regenerated"; OUT.mkdir(exist_ok=True)
-r = pd.read_csv(H / "per_run_test.csv"); b = pd.read_csv(H / "baselines_per_field.csv"); cv = pd.read_csv(H / "test_curves_public.csv")
+r = pd.read_csv(H / "per_run_test.csv"); b = pd.read_csv(H / "baselines_per_field.csv"); cv = pd.read_csv(H / "test_curves_public.csv"); sp = pd.read_csv(H / "splits_public.csv"); BO = dict(zip(sp.field_code, sp.bootstrap_order))  # bootstrap_order = original order of the test fields
 def mcnemar(x, y):  # exact two-sided, x,y boolean success per field
     n10, n01 = int((x & ~y).sum()), int((~x & y).sum()); n = n10 + n01
     return 1.0 if n == 0 else min(1.0, 2 * sum(math.comb(n, i) for i in range(min(n10, n01) + 1)) / 2 ** n)
@@ -20,11 +20,12 @@ rows.append(dict(strategy="GSS only", success=int(g.success_1deg.sum()), steps=g
 t5 = pd.DataFrame(rows); t5.to_csv(OUT / "table5_baselines_and_gss_only.csv", index=False)
 out6 = []; allerr = {}
 for m, x in r[r.strategy != "gss_only"].groupby("strategy"):
-    x = x.set_index("field_code").sort_index(); stopped = x[x.stop_reason == "classifier"]
-    d = g.charged_steps.values - x.charged_steps.values; rng = np.random.default_rng(0); bs = d[rng.integers(0, len(d), (10000, len(d)))].mean(1)
+    x = x.set_index("field_code"); x = x.loc[sorted(x.index, key=BO.get)]; stopped = x[x.stop_reason == "classifier"]
+    d = g.loc[x.index].charged_steps.values - x.charged_steps.values; rng = np.random.default_rng(0); bs = d[rng.integers(0, len(d), (10000, len(d)))].mean(1)  # percentile bootstrap over fields: 10,000 resamples, numpy default_rng(0), one generator per classifier, fields in bootstrap_order
     lo, hi = wilson(int(x.success_1deg.sum()), len(x)); allerr[m] = x.final_error_deg.mean()
-    out6.append(dict(classifier=m[4:], success=int(x.success_1deg.sum()), success_ci_low=100 * lo, success_ci_high=100 * hi, steps_mean=x.charged_steps.mean(), steps_sd=x.charged_steps.std(), median=x.charged_steps.median(), p90=np.percentile(x.charged_steps, 90), max=x.charged_steps.max(), classifier_stop_pct=100 * (x.stop_reason == "classifier").mean(), err_all_runs=x.final_error_deg.mean(), err_classifier_stopped=stopped.final_error_deg.mean(), saved_steps=d.mean(), saved_ci_low=np.percentile(bs, 2.5), saved_ci_high=np.percentile(bs, 97.5), p_mcnemar=mcnemar(x.success_1deg.values, g.success_1deg.values)))
-t6 = pd.DataFrame(out6).sort_values("steps_mean"); t6.to_csv(OUT / "table6_classifier_pipelines.csv", index=False)
+    out6.append(dict(classifier=m[4:], success=int(x.success_1deg.sum()), success_ci_low=100 * lo, success_ci_high=100 * hi, steps_mean=x.charged_steps.mean(), steps_sd=x.charged_steps.std(), median=x.charged_steps.median(), p90=np.percentile(x.charged_steps, 90), max=x.charged_steps.max(), classifier_stop_pct=100 * (x.stop_reason == "classifier").mean(), err_all_runs=x.final_error_deg.mean(), err_classifier_stopped=stopped.final_error_deg.mean(), saved_steps=d.mean(), saved_ci_low=np.percentile(bs, 2.5), saved_ci_high=np.percentile(bs, 97.5), p_mcnemar=mcnemar(x.success_1deg.values, g.loc[x.index].success_1deg.values)))
+t6 = pd.DataFrame(out6).sort_values("steps_mean"); t6[["saved_ci_low", "saved_ci_high"]] = t6[["saved_ci_low", "saved_ci_high"]].round(3)  # the original pipeline stores the bounds with 3 decimals, and Table 6 prints them from there
+t6["saved_95ci_text"] = [f"{m:.2f} ({lo:.2f}\u2013{hi:.2f})" for m, lo, hi in zip(t6.saved_steps, t6.saved_ci_low, t6.saved_ci_high)]; t6.to_csv(OUT / "table6_classifier_pipelines.csv", index=False)
 c = r[r.strategy != "gss_only"].copy()
 lut = {f: (d.angle_deg.values, d.P.values) for f, d in cv.groupby("field_code")}
 c["P_final"] = [lut[f][1][np.argmin(np.abs(lut[f][0] - a))] for f, a in zip(c.field_code, c.final_sampled)]

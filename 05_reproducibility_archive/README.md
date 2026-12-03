@@ -3,7 +3,7 @@
 Revision: the commit cited in the Data and Code Availability statement of the manuscript (repository https://github.com/IrfanTam/gss-cnn-autofocus).
 
 ## Files
-- `splits_public.csv`: anonymised field code, capture session, slide group ("not recorded"), split (train 299, val 63, test 71, excluded 10).
+- `splits_public.csv`: anonymised field code, capture session, slide group ("not recorded"), split (train 299, val 63, test 71, excluded 10), and `bootstrap_order` (test fields only; the order used by the bootstrap).
 - `field_key_map_PRIVATE.csv`: link from field code to the original dataset/field id. Not for public release.
 - `classifier_selection.csv`: validation-selected confidence threshold, checkpoint file and test result for each of the 15 classifiers.
 - `per_run_test.csv`: one row per (strategy, test field): requested angles, sampled (recorded) angles, stop reason, final requested/sampled angle, charged steps, distinct recorded frames, final error, success at 1.0 degree, estimated time.
@@ -13,7 +13,7 @@ Revision: the commit cited in the Data and Code Availability statement of the ma
 - `make_archive.py`: regenerates the tables above and checks that the per-run log reproduces the official replay (1,065 classifier runs).
 
 ## Reproduction without the trained weights
-Run `python regenerate_tables_from_archive.py` in this folder (needs only Python 3, numpy and pandas). Input: `per_run_test.csv`, `baselines_per_field.csv`, `test_curves_public.csv`. It reproduces the step counts, success counts, McNemar p-values, stop-reason shares, error ranges, final-frame labels and step accounting reported in Sections 3.4 and 4.3 to 4.5 of the manuscript. The bootstrap intervals of the step saving are resampled in the order of the anonymised field codes and can differ from the manuscript in the second decimal (at most 0.03 steps).
+Run `python regenerate_tables_from_archive.py` in this folder (needs only Python 3, numpy and pandas). Input: `per_run_test.csv`, `baselines_per_field.csv`, `test_curves_public.csv`. It reproduces the step counts, success counts, McNemar p-values, stop-reason shares, error ranges, final-frame labels and step accounting reported in Sections 3.4 and 4.3 to 4.5 of the manuscript. The bootstrap intervals of the step saving (Table 6) are reproduced exactly: percentile bootstrap over the 71 test fields, 10,000 resamples, `numpy.random.default_rng(0)` created anew for each classifier, fields taken in the column `bootstrap_order` of `splits_public.csv` (the original sort order of the fields), bounds stored with 3 decimals and printed with 2.
 Not reproducible from this archive, because they need the images, the trained weights or the prediction caches: Tables 1 to 3 (labels, classification metrics, latency), Fig. 6 and 7, Table 4 (needs only the scan ranges, not archived), the threshold sweeps of Section 4.7 and the Spearman analysis of Table 10 (needs the per-class test metrics). The trained weights are not released.
 
 ## Regeneration order (full pipeline, needs the images and the weights)
